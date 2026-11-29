@@ -14,6 +14,15 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Explorer KilitBul'u hedef klasörde (veya üstünde) çalışma diziniyle başlatabilir; bu da klasörü
+        // KilitBul'un kendisinin kilitlemesine yol açar. Çalışma dizinini exe'nin klasörüne taşı.
+        try
+        {
+            if (Path.GetDirectoryName(Environment.ProcessPath) is { } exeDir)
+                Environment.CurrentDirectory = exeDir;
+        }
+        catch { }
+
         var args = e.Args;
         if (args.Length > 0)
         {

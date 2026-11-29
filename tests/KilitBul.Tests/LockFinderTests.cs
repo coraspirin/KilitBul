@@ -106,6 +106,77 @@ public sealed class LockFinderTests : IDisposable
     }
 
     [Fact]
+    public void FolderUsedAsWorkingDirectory_IsFound()
+    {
+        // Restart Manager'ın görmediği durum: klasör, bir işlemin çalışma dizini (dosya kilidi yok, klasör boş).
+        var folder = Path.Combine(_dir, "cwd");
+        Directory.CreateDirectory(folder);
+        var psi = new ProcessStartInfo("cmd.exe", "/c ping -n 30 127.0.0.1 > nul")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            WorkingDirectory = folder,
+        };
+        using var child = Process.Start(psi)!;
+        try
+        {
+            LockingProcess? found = null;
+            for (int i = 0; i < 20 && found is null; i++)
+            {
+                found = LockFinder.Find(folder).FirstOrDefault(p => p.ProcessId == child.Id);
+                if (found is null) Thread.Sleep(100);
+            }
+
+            Assert.NotNull(found);
+            Assert.Contains(found!.LockedPaths, p => string.Equals(p.TrimEnd('\\'), folder, StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            if (!child.HasExited) child.Kill(true);
+        }
+    }
+
+    [Fact]
+    public void OpenDirectoryHandle_IsFound()
+    {
+        var folder = Path.Combine(_dir, "watched");
+        Directory.CreateDirectory(folder);
+        using var watcher = new FileSystemWatcher(folder) { EnableRaisingEvents = true };
+
+        Assert.Contains(LockFinder.Find(folder), p => p.ProcessId == Environment.ProcessId);
+    }
+
+    [Fact]
+    public void LockedFileWithLongPath_IsFound()
+    {
+        var deep = _dir;
+        while (deep.Length < 300)
+            deep = Path.Combine(deep, new string('k', 40));
+        Directory.CreateDirectory(deep);
+        var file = Path.Combine(deep, "long.txt");
+        File.WriteAllText(file, "x");
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var self = Assert.Single(LockFinder.Find(file), p => p.ProcessId == Environment.ProcessId);
+        Assert.Contains(file, self.LockedPaths, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(LockFinder.Find(_dir), p => p.ProcessId == Environment.ProcessId);
+    }
+
+    [Theory]
+    [InlineData(@"\\?\C:\a\b", @"C:\a\b")]
+    [InlineData(@"\\?\UNC\sunucu\paylasim\a", @"\\sunucu\paylasim\a")]
+    [InlineData(@"C:\a", @"C:\a")]
+    public void StripLongPrefix_Works(string input, string expected)
+        => Assert.Equal(expected, HandleScanner.StripLongPrefix(input));
+
+    [Theory]
+    [InlineData(@"C:\a", @"\\?\C:\a")]
+    [InlineData(@"\\sunucu\paylasim\a", @"\\?\UNC\sunucu\paylasim\a")]
+    [InlineData(@"\\?\C:\a", @"\\?\C:\a")]
+    public void ToLongPath_Works(string input, string expected)
+        => Assert.Equal(expected, HandleScanner.ToLongPath(input));
+
+    [Fact]
     public void MissingPath_Throws()
     {
         Assert.Throws<FileNotFoundException>(() => LockFinder.Find(Path.Combine(_dir, "yok.txt")));

@@ -93,7 +93,8 @@ internal static class RestartManager
 
         try
         {
-            var files = paths.ToArray();
+            // MAX_PATH'i aşan yollar \\?\ öneki olmadan sessizce sonuçsuz kalır.
+            var files = paths.Select(p => p.Length >= 248 ? HandleScanner.ToLongPath(p) : p).ToArray();
             rc = RmRegisterResources(handle, (uint)files.Length, files, 0, null, 0, null);
             if (rc != 0)
                 throw new Win32Exception(rc, "Dosyalar Restart Manager'a kaydedilemedi.");

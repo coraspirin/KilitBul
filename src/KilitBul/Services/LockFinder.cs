@@ -34,6 +34,10 @@ public static class LockFinder
             throw new FileNotFoundException("Dosya veya klasör bulunamadı.", path);
         }
 
+        // Restart Manager klasör tutamaçlarını (ör. çalışma dizini) görmez; açık tutamaçları doğrudan tara.
+        progress?.Report(new ScanProgress("Açık tutamaçlar kontrol ediliyor…", 0));
+        FindHandleUsers(path, byPid, ct);
+
         return byPid.Values
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(p => p.ProcessId)
@@ -159,6 +163,64 @@ public static class LockFinder
         };
         byPid[info.ProcessId] = lp;
         return lp;
+    }
+
+    /// <summary>Hedefe veya altındaki bir öğeye açık tutamacı olan işlemleri ekler.</summary>
+    private static void FindHandleUsers(string target, Dictionary<int, LockingProcess> byPid, CancellationToken ct)
+    {
+        IReadOnlyList<HandleHit> hits;
+        try
+        {
+            hits = HandleScanner.Find(target, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return; // tutamaç taraması başarısızsa Restart Manager sonuçlarıyla yetin
+        }
+
+        foreach (var hit in hits)
+        {
+            if (!byPid.TryGetValue(hit.ProcessId, out var lp))
+            {
+                lp = CreateFromProcess(hit.ProcessId);
+                if (lp is null)
+                    continue; // işlem bu arada kapandı
+                byPid[hit.ProcessId] = lp;
+            }
+            if (!lp.LockedPaths.Contains(hit.Path, StringComparer.OrdinalIgnoreCase))
+                lp.LockedPaths.Add(hit.Path);
+        }
+    }
+
+    private static LockingProcess? CreateFromProcess(int pid)
+    {
+        try
+        {
+            using var proc = Process.GetProcessById(pid);
+            DateTime start = DateTime.MinValue;
+            try { start = proc.StartTime; } catch { }
+            var exe = ProcessKiller.TryGetExecutablePath(pid);
+            return new LockingProcess
+            {
+                ProcessId = pid,
+                Name = exe is not null ? Path.GetFileName(exe) : proc.ProcessName + ".exe",
+                ExecutablePath = exe,
+                StartTime = start,
+                AppType = LockingAppType.Unknown,
+            };
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Hedef klasörün altından exe veya dll yüklemiş işlemleri ekler.</summary>

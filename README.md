@@ -52,12 +52,16 @@ penceresinde kullandığı mekanizma) ile dosyaları açık tutan işlemler sorg
 1000'erli gruplar halinde sorgulanır; sonuç dönen gruplar ikiye bölünerek hangi dosyanın hangi işlem
 tarafından kilitlendiği bulunur. Ayrıca klasör altından exe/dll yüklemiş işlemler de listelenir.
 
+Restart Manager klasör tutamaçlarını görmediği için (ör. çalışma dizini o klasör olan bir `cmd`, `bash`,
+`python` veya klasörü izleyen bir uygulama) sistemdeki açık tutamaçlar da `NtQuerySystemInformation` ile
+taranır ve hedefin altındakiler listeye eklenir. 260 karakteri aşan uzun yollar da desteklenir.
+
 ## Bilinen kısıtlar
 
 - Yalnızca Windows 11 (64 bit) desteklenir.
 - Menü öğesi kurulumu yapan Windows kullanıcısı için kaydedilir; aynı bilgisayardaki başka kullanıcı hesaplarında görünmez.
-- Bir klasörü yalnızca **çalışma dizini** olarak tutan işlemler (ör. o klasörde açık bir `cmd`/PowerShell)
-  Restart Manager tarafından raporlanmaz; klasör taramasında liste boş çıksa bile silme başarısız olabilir.
+- Normal kullanıcı olarak çalışırken yönetici olarak çalışan veya başka kullanıcıya ait işlemlerin klasör
+  tutamaçları (ör. çalışma dizini) okunamaz; bu işlemler listede görünmeyebilir.
 - Erişim izni olmayan alt klasörlerdeki dosyalar taramada atlanır.
 - Çekirdek sürücülerinin tuttuğu kilitler (ör. antivirüs filtreleri) görünmez.
 
